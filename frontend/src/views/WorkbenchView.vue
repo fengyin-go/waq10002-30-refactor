@@ -60,6 +60,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="archiveCapable"
+              class="link"
+              type="button"
+              :data-testid="`archive-${row.id}`"
+              @click="openArchive(row)"
+            >
+              核对旧档
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -90,11 +99,20 @@
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
+
+    <component
+      :is="archivePanel"
+      v-if="archiveCapable && archiveTarget !== null"
+      :module-key="meta.key"
+      :row-id="archiveTarget"
+      @close="closeArchive"
+      @done="onArchiveDone"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 
 import {
   createEntry,
@@ -107,6 +125,13 @@ import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+// 档案保全/旧档恢复能力目前供承包商日志与班组交接共用，其余台账维持原样。
+const ARCHIVE_MODULES = ['contractor', 'turnover']
+const archiveCapable = ARCHIVE_MODULES.includes(meta.key)
+// 核档专用界面与逻辑走动态 import，普通确认不引用旧档时不会拉取该 chunk。
+const archivePanel = defineAsyncComponent(() => import('./ArchivePanel.vue'))
+// 当前打开核档面板的行 id；null 表示面板关闭。
+const archiveTarget = ref<number | null>(null)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
@@ -174,6 +199,19 @@ async function runAction(action: string, row: EntryRow) {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+function openArchive(row: EntryRow) {
+  errorMessage.value = ''
+  archiveTarget.value = Number(row.id)
+}
+
+function closeArchive() {
+  archiveTarget.value = null
+}
+
+async function onArchiveDone() {
+  await reload()
 }
 
 let requestNumber = 0
